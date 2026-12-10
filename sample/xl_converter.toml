@@ -9,6 +9,8 @@ recursive_xl_files = false
 sheet_name_prefix = '#'
 # string: Excel的sheet區域標記符號，只導出區域內的內容
 bound_tag = '#'
+# bool: 是否導出數據註釋
+export_comment = true
 
 # list string: Excel中定義各使用類型的名稱，可多個
 int_name = ['int', 'i', 'integer']

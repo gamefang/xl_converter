@@ -84,9 +84,10 @@ def _data_clean(raw_data: dict, set_data: dict) -> dict:
         '表名1' : {
             'is_using' : [True, True, False...]},   # 各原始列是否在使用
             'content' : [
-                ['int', 'str', 'bool'...],  # 首行數據類型
-                ['key', 'name', 'pickable'...], # 二行變量名
-                [1, '蘋果', True...],   # 三行起實際數據
+                ['索引', '名稱', '可拾取'...],  # 一行數據註釋(如導出)
+                ['int', 'str', 'bool'...],  # 二行數據類型
+                ['key', 'name', 'pickable'...], # 三行變量名
+                [1, '蘋果', True...],   # 四行起實際數據
                 [2, '香蕉', False...],
                 ...
             ],
@@ -99,31 +100,34 @@ def _data_clean(raw_data: dict, set_data: dict) -> dict:
     '''
     result = {}
     note_signs = tuple(set_data.get('note_signs'))
+    offset = 1 if set_data.get('export_comment') else 0    # 導出註釋時，首行爲字段註釋，其餘表頭行下移
     for conf_name, datadic in raw_data.items():
         this_conf_dic = {}
         raw_value_list = datadic['raw_value_list']
         # 確定列是否使用
-        row: str = raw_value_list[1]   # 第二行為字段名稱
+        row: str = raw_value_list[1 + offset]   # 字段名稱行
         if row[0] != 'key': # 字段名應以key起始
             print(f'warning: {conf_name} is not start with key param!')
         is_using = [not item.startswith(note_signs) for item in row]
         this_conf_dic['is_using'] = is_using    # 是否使用數據（含註釋列），保存至數據
-        list_param_name = [item for num,item in enumerate(raw_value_list[1]) if is_using[num]]   # 實際表頭（不含註釋列）
+        list_param_name = [item for num,item in enumerate(raw_value_list[1 + offset]) if is_using[num]]   # 實際表頭（不含註釋列）
         # 確定各列數據類型
-        row = raw_value_list[0]   # 第一行為數據類型
+        row = raw_value_list[offset]   # 數據類型行
         all_list_type = [__confirm_type(item, set_data) for item in row]    # 類型列表（含註釋列）
         list_type = [item for num,item in enumerate(all_list_type) if is_using[num]]    # 實際類型（不含註釋列）
         # 確定默認值
-        row = raw_value_list[2] if len(raw_value_list) > 2 else None # 第三行可以是默認值
+        row = raw_value_list[2 + offset] if len(raw_value_list) > 2 + offset else None # 默認值行（可選）
         if row is not None and str(row[0]) == '0':
             default_values = [__parse_type(item, all_list_type[num]) for num,item in enumerate(row)]    # 默認值（含註釋列）
         else:
             default_values = []
         # 遍歷內容
         this_conf_dic['content'] = []
+        if offset:  # 添加註釋（如導出）
+            this_conf_dic['content'].append([str(item) if item is not None else '' for num,item in enumerate(raw_value_list[0]) if is_using[num]])
         this_conf_dic['content'].append(list_type)  # 添加類型
         this_conf_dic['content'].append(list_param_name)    # 添加表頭
-        start_row = (2,3)[len(default_values) != 0]
+        start_row = (2,3)[len(default_values) != 0] + offset
         for row in datadic['raw_value_list'][start_row:]:
             if str(row[0]).startswith(note_signs): continue  # 行註釋
             row_content = []
@@ -280,7 +284,10 @@ def main(set_fp: str) -> None:
     # 數據清洗及轉化
     all_xl_data = _data_clean(all_raw_xl_data, set_data)
     for k,v in all_xl_data.items():
-        using_origin_data = v['content'][1:]    # 去掉第一行的數據類型再進行轉換
+        if set_data['export_comment']:
+            using_origin_data = v['content'][2:]    # 有註釋，去掉前兩行
+        else:
+            using_origin_data = v['content'][1:]    # 去掉第一行的數據類型再進行轉換
         converted_data = _data_convert(using_origin_data, set_data.get('base_data_style'))
         all_xl_data[k]['converted_data'] = converted_data
     # 選擇模板輸出
